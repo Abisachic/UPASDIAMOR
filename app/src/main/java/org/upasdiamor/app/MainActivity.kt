@@ -129,6 +129,41 @@ private fun editNote(
     dialog.show()
 }
 
+private fun markers(): JSONObject {
+    return try {
+        JSONObject(
+            preferences.getString("bible_markers", "{}") ?: "{}"
+        )
+    } catch (e: Exception) {
+        JSONObject()
+    }
+}
+
+private fun saveMarker(
+    key: String,
+    category: String,
+    title: String,
+    description: String
+) {
+    val savedMarkers = markers()
+
+    if (title.isBlank()) {
+        savedMarkers.remove(key)
+    } else {
+        val marker = JSONObject().apply {
+            put("category", category.trim())
+            put("title", title.trim())
+            put("description", description.trim())
+        }
+
+        savedMarkers.put(key, marker)
+    }
+
+    preferences.edit()
+        .putString("bible_markers", savedMarkers.toString())
+        .apply()
+}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -140,7 +175,7 @@ private fun editNote(
         loadBible()
         showHome()
     }
-
+   
     private fun loadBible() {
         try {
             val json = assets.open("biblia_rv1909.json")
