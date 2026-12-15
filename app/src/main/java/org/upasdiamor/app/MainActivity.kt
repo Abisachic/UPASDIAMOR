@@ -16,6 +16,7 @@ class MainActivity : Activity() {
 
     private var bible: JSONObject? = null
     private var bibleError: String? = null
+    private var pendingVerse: Int? = null
 
     private val books = listOf(
         "Génesis" to 50, "Éxodo" to 40, "Levítico" to 27,
@@ -42,6 +43,16 @@ class MainActivity : Activity() {
         "2 Juan" to 1, "3 Juan" to 1, "Judas" to 1,
         "Apocalipsis" to 22
     )
+
+    private fun isDark(): Boolean =
+        preferences.getBoolean("dark_mode", false)
+
+    private fun fontSize(): Int =
+        preferences.getInt("font_size", 19).coerceIn(14, 30)
+
+    private fun favorites(): MutableSet<String> =
+        preferences.getStringSet("favorites", emptySet())
+            ?.toMutableSet() ?: mutableSetOf()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,8 +87,11 @@ class MainActivity : Activity() {
     private fun makeLayout(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
-            setBackgroundColor(0xFFF7F5EF.toInt())
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setBackgroundColor(
+                if (isDark()) 0xFF202124.toInt()
+                else 0xFFF7F5EF.toInt()
+            )
         }
     }
 
@@ -87,9 +101,23 @@ class MainActivity : Activity() {
     ): Button {
         return Button(this).apply {
             text = textButton
-            textSize = 17f
+            textSize = 15f
             isAllCaps = false
             setOnClickListener { action() }
+        }
+    }
+
+    private fun makeText(
+        textValue: String,
+        size: Float
+    ): TextView {
+        return TextView(this).apply {
+            text = textValue
+            textSize = size
+            setTextColor(
+                if (isDark()) 0xFFFFFFFF.toInt()
+                else 0xFF222222.toInt()
+            )
         }
     }
 
@@ -97,17 +125,10 @@ class MainActivity : Activity() {
 
         val layout = makeLayout()
 
-        layout.addView(TextView(this).apply {
-            text = "UPASDIAMOR"
-            textSize = 30f
-            setPadding(0, dp(12), 0, dp(4))
-        })
-
-        layout.addView(TextView(this).apply {
-            text = "Tu biblioteca espiritual digital"
-            textSize = 16f
-            setPadding(0, 0, 0, dp(20))
-        })
+        layout.addView(makeText("UPASDIAMOR", 30f))
+        layout.addView(
+            makeText("Tu biblioteca espiritual digital", 16f)
+        )
 
         val savedBook = preferences.getInt("book", 0)
             .coerceIn(0, books.size - 1)
@@ -117,37 +138,41 @@ class MainActivity : Activity() {
 
         val hasRead = preferences.getBoolean("has_read", false)
 
-        layout.addView(TextView(this).apply {
-            text = if (hasRead) {
-                "Última lectura: ${books[savedBook].first} $savedChapter"
-            } else {
-                "Todavía no tienes una lectura guardada."
-            }
-            textSize = 16f
-            setPadding(0, dp(8), 0, dp(8))
-        })
+        layout.addView(
+            makeText(
+                if (hasRead)
+                    "Última lectura: ${books[savedBook].first} $savedChapter"
+                else
+                    "Todavía no tienes una lectura guardada.",
+                16f
+            )
+        )
 
-        layout.addView(makeButton("📖  Continuar leyendo") {
+        layout.addView(makeButton("📖 Continuar leyendo") {
             showBible()
         })
 
-        layout.addView(makeButton("📖  Biblia") {
+        layout.addView(makeButton("📖 Biblia") {
             showBible()
         })
 
-        layout.addView(makeButton("📝  Escuela Sabática") {
+        layout.addView(makeButton("⭐ Mis versículos favoritos") {
+            showFavorites()
+        })
+
+        layout.addView(makeButton("📝 Escuela Sabática") {
             comingSoon()
         })
 
-        layout.addView(makeButton("🎵  Himnario Loores al Rey") {
+        layout.addView(makeButton("🎵 Himnario Loores al Rey") {
             comingSoon()
         })
 
-        layout.addView(makeButton("📚  Biblioteca digital") {
+        layout.addView(makeButton("📚 Biblioteca digital") {
             comingSoon()
         })
 
-        layout.addView(makeButton("＋  Importar documento") {
+        layout.addView(makeButton("＋ Importar documento") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
@@ -155,12 +180,7 @@ class MainActivity : Activity() {
             startActivityForResult(intent, 100)
         })
 
-        status = TextView(this).apply {
-            text = "UPASDIAMOR 1.2 - Lector bíblico"
-            textSize = 14f
-            setPadding(0, dp(20), 0, 0)
-        }
-
+        status = makeText("UPASDIAMOR 1.3 - En desarrollo", 14f)
         layout.addView(status)
 
         setContentView(ScrollView(this).apply {
@@ -172,27 +192,14 @@ class MainActivity : Activity() {
 
         val layout = makeLayout()
 
-        layout.addView(TextView(this).apply {
-            text = "📖 SANTA BIBLIA"
-            textSize = 25f
-            setPadding(0, dp(10), 0, dp(15))
-        })
+        layout.addView(makeText("📖 SANTA BIBLIA", 25f))
+        layout.addView(makeText("Reina-Valera 1909", 17f))
 
-        layout.addView(TextView(this).apply {
-            text = "Versión bíblica"
-            textSize = 16f
-        })
+        val savedBook = preferences.getInt("book", 0)
+            .coerceIn(0, books.size - 1)
 
-        layout.addView(TextView(this).apply {
-            text = "Reina-Valera 1909"
-            textSize = 18f
-            setPadding(0, dp(8), 0, dp(12))
-        })
-
-        layout.addView(TextView(this).apply {
-            text = "Libro bíblico"
-            textSize = 16f
-        })
+        val savedChapter = preferences.getInt("chapter", 1)
+            .coerceIn(1, books[savedBook].second)
 
         val bookSpinner = Spinner(this)
 
@@ -202,26 +209,14 @@ class MainActivity : Activity() {
             books.map { it.first }
         )
 
-        val savedBook = preferences.getInt("book", 0)
-            .coerceIn(0, books.size - 1)
-
         bookSpinner.setSelection(savedBook)
         layout.addView(bookSpinner)
-
-        layout.addView(TextView(this).apply {
-            text = "Capítulo"
-            textSize = 16f
-        })
 
         val chapterSpinner = Spinner(this)
         layout.addView(chapterSpinner)
 
-        val savedChapter = preferences.getInt("chapter", 1)
-            .coerceIn(1, books[savedBook].second)
-
-        fun updateChapters(bookPosition: Int, chapter: Int) {
-
-            val total = books[bookPosition].second
+        fun updateChapters(book: Int, chapter: Int) {
+            val total = books[book].second
 
             chapterSpinner.adapter = ArrayAdapter(
                 this,
@@ -236,11 +231,40 @@ class MainActivity : Activity() {
 
         updateChapters(savedBook, savedChapter)
 
-        val reading = TextView(this).apply {
-            textSize = 19f
-            setTextColor(0xFF222222.toInt())
-            setPadding(dp(14), dp(18), dp(14), dp(18))
-            setBackgroundColor(0xFFFFFFFF.toInt())
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        controls.addView(makeButton("A−") {
+            val newSize = (fontSize() - 2).coerceAtLeast(14)
+            preferences.edit().putInt("font_size", newSize).apply()
+            showBible()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+
+        controls.addView(makeButton("A+") {
+            val newSize = (fontSize() + 2).coerceAtMost(30)
+            preferences.edit().putInt("font_size", newSize).apply()
+            showBible()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+
+        controls.addView(makeButton(
+            if (isDark()) "☀ Claro" else "🌙 Oscuro"
+        ) {
+            preferences.edit()
+                .putBoolean("dark_mode", !isDark())
+                .apply()
+            showBible()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+
+        layout.addView(controls)
+
+        val reading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            setBackgroundColor(
+                if (isDark()) 0xFF303134.toInt()
+                else 0xFFFFFFFF.toInt()
+            )
         }
 
         val readingScroll = ScrollView(this)
@@ -253,53 +277,110 @@ class MainActivity : Activity() {
 
         fun displayChapter(bookPosition: Int, chapter: Int) {
 
+            reading.removeAllViews()
+
             val bookName = books[bookPosition].first
 
-            val bookObject = bible?.optJSONObject(bookName)
-
-            val chapterObject = bookObject?.optJSONObject(
-                chapter.toString()
-            )
+            val chapterObject = bible
+                ?.optJSONObject(bookName)
+                ?.optJSONObject(chapter.toString())
 
             if (chapterObject == null) {
-                reading.text = """
-                    No se pudo encontrar este capítulo.
-
-                    Libro: $bookName
-                    Capítulo: $chapter
-
-                    Comprueba que el archivo bíblico contiene este pasaje.
-                """.trimIndent()
+                reading.addView(
+                    makeText("No se pudo encontrar este capítulo.", 18f)
+                )
                 return
             }
+
+            reading.addView(
+                makeText("$bookName $chapter", 23f)
+            )
+
+            reading.addView(
+                makeText("REINA-VALERA 1909", 14f)
+            )
+
+            reading.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    -1, dp(12)
+                )
+            })
 
             val verses = chapterObject.keys().asSequence()
                 .toList()
                 .sortedBy { it.toIntOrNull() ?: Int.MAX_VALUE }
 
-            val text = StringBuilder()
-
-            text.append("REINA-VALERA 1909\n\n")
-            text.append("$bookName $chapter\n\n")
+            val savedFavorites = favorites()
 
             for (verse in verses) {
-                val verseText = chapterObject.optString(verse)
 
-                text.append(verse)
-                text.append("  ")
-                text.append(verseText)
-                text.append("\n\n")
+                val key = "$bookPosition|$chapter|$verse"
+                val isFavorite = savedFavorites.contains(key)
+
+                val verseView = TextView(this).apply {
+                    text = "$verse  ${chapterObject.optString(verse)}"
+                    textSize = fontSize().toFloat()
+                    setTextColor(
+                        if (isDark()) 0xFFFFFFFF.toInt()
+                        else 0xFF222222.toInt()
+                    )
+                    setPadding(dp(8), dp(10), dp(8), dp(10))
+
+                    if (isFavorite) {
+                        setBackgroundColor(
+                            if (isDark()) 0xFF665522.toInt()
+                            else 0xFFFFF0B3.toInt()
+                        )
+                    }
+
+                    setOnClickListener {
+                        val current = favorites()
+
+                        if (current.contains(key)) {
+                            current.remove(key)
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Versículo eliminado de favoritos",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            current.add(key)
+                            Toast.makeText(
+                                this@MainActivity,
+                                "⭐ Versículo guardado en favoritos",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+
+                        preferences.edit()
+                            .putStringSet("favorites", current)
+                            .apply()
+
+                        displayChapter(bookPosition, chapter)
+                    }
+                }
+
+                reading.addView(verseView)
+
+                val target = pendingVerse
+                if (target != null && verse.toIntOrNull() == target) {
+                    verseView.post {
+                        readingScroll.smoothScrollTo(
+                            0, verseView.top
+                        )
+                    }
+                    pendingVerse = null
+                }
             }
 
-            reading.text = text.toString()
-
             readingScroll.post {
-                readingScroll.scrollTo(0, 0)
+                if (pendingVerse == null) {
+                    readingScroll.scrollTo(0, 0)
+                }
             }
         }
 
         fun saveReading() {
-
             val book = bookSpinner.selectedItemPosition
             val chapter = chapterSpinner.selectedItemPosition + 1
 
@@ -315,18 +396,14 @@ class MainActivity : Activity() {
             displayChapter(book, chapter)
         }
 
-        // Mostrar primero la última lectura guardada.
         displayChapter(savedBook, savedChapter)
 
-        // Evitar que la selección inicial reinicie el capítulo.
         var lastBookPosition = savedBook
 
         bookSpinner.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
 
-                override fun onNothingSelected(
-                    parent: AdapterView<*>?
-                ) {}
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
 
                 override fun onItemSelected(
                     parent: AdapterView<*>?,
@@ -334,12 +411,10 @@ class MainActivity : Activity() {
                     position: Int,
                     id: Long
                 ) {
-
                     if (position != lastBookPosition) {
                         lastBookPosition = position
                         updateChapters(position, 1)
                     }
-
                     saveReading()
                 }
             }
@@ -347,9 +422,7 @@ class MainActivity : Activity() {
         chapterSpinner.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
 
-                override fun onNothingSelected(
-                    parent: AdapterView<*>?
-                ) {}
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
 
                 override fun onItemSelected(
                     parent: AdapterView<*>?,
@@ -362,21 +435,87 @@ class MainActivity : Activity() {
             }
 
         if (bible == null) {
-            reading.text = """
-                No se pudo cargar la Biblia.
-
-                Error:
-                ${bibleError ?: "Desconocido"}
-
-                Comprueba que biblia_rv1909.json esté dentro de assets.
-            """.trimIndent()
+            reading.addView(
+                makeText(
+                    "Error al cargar la Biblia: ${bibleError ?: "desconocido"}",
+                    16f
+                )
+            )
         }
+
+        layout.addView(makeButton("⭐ Ver mis favoritos") {
+            showFavorites()
+        })
 
         layout.addView(makeButton("Volver al inicio") {
             showHome()
         })
 
         setContentView(layout)
+    }
+
+    private fun showFavorites() {
+
+        val layout = makeLayout()
+
+        layout.addView(makeText("⭐ MIS VERSÍCULOS FAVORITOS", 23f))
+
+        val list = favorites().sorted()
+
+        if (list.isEmpty()) {
+            layout.addView(
+                makeText(
+                    "Todavía no tienes versículos favoritos.\n\n" +
+                    "Para guardar uno, abre la Biblia y toca el versículo.",
+                    17f
+                )
+            )
+        } else {
+
+            for (item in list) {
+
+                val parts = item.split("|")
+
+                if (parts.size != 3) continue
+
+                val book = parts[0].toIntOrNull() ?: continue
+                val chapter = parts[1].toIntOrNull() ?: continue
+                val verse = parts[2].toIntOrNull() ?: continue
+
+                if (book !in books.indices) continue
+
+                val chapterObject = bible
+                    ?.optJSONObject(books[book].first)
+                    ?.optJSONObject(chapter.toString())
+
+                val verseText = chapterObject?.optString(
+                    verse.toString(), "Texto no disponible"
+                ) ?: "Texto no disponible"
+
+                val button = makeButton(
+                    "${books[book].first} $chapter:$verse\n$verseText"
+                ) {
+                    preferences.edit()
+                        .putInt("book", book)
+                        .putInt("chapter", chapter)
+                        .putBoolean("has_read", true)
+                        .apply()
+
+                    pendingVerse = verse
+                    showBible()
+                }
+
+                layout.addView(button)
+            }
+        }
+
+        layout.addView(makeButton("Volver al inicio") {
+            showHome()
+        })
+
+        setContentView(ScrollView(this).apply {
+            addView(layout)
+        })
     }
 
     private fun comingSoon() {
