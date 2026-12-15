@@ -8,6 +8,8 @@ import android.net.Uri
 import android.view.View
 import android.widget.*
 import org.json.JSONObject
+import java.text.Normalizer
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -79,6 +81,13 @@ class MainActivity : Activity() {
             bible = null
             bibleError = e.message ?: "Error desconocido"
         }
+    }
+
+    private fun normalize(text: String): String {
+        return Normalizer.normalize(
+            text.lowercase(Locale.ROOT),
+            Normalizer.Form.NFD
+        ).replace(Regex("\\p{Mn}+"), "")
     }
 
     private fun dp(value: Int): Int =
@@ -156,6 +165,10 @@ class MainActivity : Activity() {
             showBible()
         })
 
+        layout.addView(makeButton("🔎 Buscar en toda la Biblia") {
+            showSearch()
+        })
+
         layout.addView(makeButton("⭐ Mis versículos favoritos") {
             showFavorites()
         })
@@ -180,12 +193,241 @@ class MainActivity : Activity() {
             startActivityForResult(intent, 100)
         })
 
-        status = makeText("UPASDIAMOR 1.3 - En desarrollo", 14f)
+        status = makeText("UPASDIAMOR 1.4 - En desarrollo", 14f)
         layout.addView(status)
 
         setContentView(ScrollView(this).apply {
             addView(layout)
         })
+    }
+
+    private fun showSearch() {
+
+        val layout = makeLayout()
+
+        layout.addView(makeText("🔎 BUSCADOR BÍBLICO", 24f))
+        layout.addView(makeText(
+            "Busca palabras, frases o referencias bíblicas.",
+            16f
+        ))
+
+        val input = EditText(this).apply {
+            hint = "Ejemplo: amor, santuario o Juan 3:16"
+            textSize = 17f
+            setSingleLine(true)
+        }
+
+        layout.addView(input)
+
+        val results = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val scroll = ScrollView(this)
+        scroll.addView(results)
+
+        layout.addView(
+            scroll,
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        )
+
+        layout.addView(makeButton("🔍 Buscar") {
+
+            val query = input.text.toString().trim()
+
+            results.removeAllViews()
+
+            if (query.isEmpty()) {
+                results.addView(makeText(
+                    "Escribe una palabra, frase o referencia.",
+                    16f
+                ))
+                return@makeButton
+            }
+
+            val referencePattern =
+                Regex("^(.+?)\\s+(\\d+)(?::(\\d+))?$")
+
+            val reference = referencePattern.matchEntire(query)
+
+            if (reference != null) {
+
+                val bookQuery = normalize(
+                    reference.groupValues[1].trim()
+                )
+
+                val chapter = reference.groupValues[2].toIntOrNull()
+                val verse = reference.groupValues[3]
+                    .takeIf { it.isNotEmpty() }
+                    ?.toIntOrNull()
+
+                val bookPosition = books.indexOfFirst {
+                    normalize(it.first) == bookQuery
+                }
+
+                if (bookPosition >= 0 && chapter != null &&
+                    chapter in 1..books[bookPosition].second
+                ) {
+
+                    val chapterObject = bible
+                        ?.optJSONObject(books[bookPosition].first)
+                        ?.optJSONObject(chapter.toString())
+
+                    if (chapterObject != null) {
+
+                        if (verse != null) {
+
+                            val text = chapterObject.optString(
+                                verse.toString(), ""
+                            )
+
+                            if (text.isNotEmpty()) {
+
+                                results.addView(makeText(
+                                    "Referencia encontrada:",
+                                    18f
+                                ))
+
+                                results.addView(makeButton(
+                                    "${books[bookPosition].first} " +
+                                    "$chapter:$verse\n$text"
+                                ) {
+                                    openPassage(
+                                        bookPosition, chapter, verse
+                                    )
+                                })
+
+                            } else {
+                                results.addView(makeText(
+                                    "No se encontró ese versículo.",
+                                    17f
+                                ))
+                            }
+
+                        } else {
+
+                            results.addView(makeText(
+                                "Capítulo encontrado:",
+                                18f
+                            ))
+
+                            results.addView(makeButton(
+                                "${books[bookPosition].first} $chapter"
+                            ) {
+                                openPassage(
+                                    bookPosition, chapter, null
+                                )
+                            })
+                        }
+
+                    } else {
+                        results.addView(makeText(
+                            "No se encontró el capítulo.",
+                            17f
+                        ))
+                    }
+
+                } else {
+                    results.addView(makeText(
+                        "No se reconoció el libro o capítulo.",
+                        17f
+                    ))
+                }
+
+            } else {
+
+                val searchText = normalize(query)
+                var count = 0
+                val maximumResults = 100
+
+                for (bookPosition in books.indices) {
+
+                    if (count >= maximumResults) break
+
+                    val bookName = books[bookPosition].first
+                    val bookObject = bible?.optJSONObject(bookName)
+                        ?: continue
+
+                    for (chapter in 1..books[bookPosition].second) {
+
+                        if (count >= maximumResults) break
+
+                        val chapterObject = bookObject
+                            .optJSONObject(chapter.toString())
+                            ?: continue
+
+                        val verses = chapterObject.keys().asSequence()
+                            .toList()
+                            .sortedBy {
+                                it.toIntOrNull() ?: Int.MAX_VALUE
+                            }
+
+                        for (verse in verses) {
+
+                            if (count >= maximumResults) break
+
+                            val text = chapterObject.optString(verse)
+                            val normalizedVerse = normalize(text)
+
+                            if (normalizedVerse.contains(searchText)) {
+
+                                count++
+
+                                val verseNumber =
+                                    verse.toIntOrNull() ?: continue
+
+                                results.addView(makeButton(
+                                    "${books[bookPosition].first} " +
+                                    "$chapter:$verseNumber\n$text"
+                                ) {
+                                    openPassage(
+                                        bookPosition,
+                                        chapter,
+                                        verseNumber
+                                    )
+                                })
+                            }
+                        }
+                    }
+                }
+
+                if (count == 0) {
+                    results.addView(makeText(
+                        "No se encontraron resultados.",
+                        17f
+                    ))
+                } else {
+                    results.addView(makeText(
+                        "Resultados encontrados: $count" +
+                        if (count == maximumResults)
+                            "\nSe muestran los primeros 100 resultados."
+                        else "",
+                        16f
+                    ))
+                }
+            }
+        })
+
+        layout.addView(makeButton("Volver al inicio") {
+            showHome()
+        })
+
+        setContentView(layout)
+    }
+
+    private fun openPassage(
+        book: Int,
+        chapter: Int,
+        verse: Int?
+    ) {
+        preferences.edit()
+            .putInt("book", book)
+            .putInt("chapter", chapter)
+            .putBoolean("has_read", true)
+            .apply()
+
+        pendingVerse = verse
+        showBible()
     }
 
     private fun showBible() {
@@ -257,6 +499,10 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, -2, 1f))
 
         layout.addView(controls)
+
+        layout.addView(makeButton("🔎 Buscar en la Biblia") {
+            showSearch()
+        })
 
         val reading = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
