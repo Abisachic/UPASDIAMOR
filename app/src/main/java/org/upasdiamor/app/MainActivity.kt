@@ -7,11 +7,15 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.view.View
 import android.widget.*
+import org.json.JSONObject
 
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var preferences: SharedPreferences
+
+    private var bible: JSONObject? = null
+    private var bibleError: String? = null
 
     private val books = listOf(
         "Génesis" to 50, "Éxodo" to 40, "Levítico" to 27,
@@ -47,7 +51,23 @@ class MainActivity : Activity() {
             MODE_PRIVATE
         )
 
+        loadBible()
         showHome()
+    }
+
+    private fun loadBible() {
+        try {
+            val json = assets.open("biblia_rv1909.json")
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+
+            bible = JSONObject(json)
+            bibleError = null
+
+        } catch (e: Exception) {
+            bible = null
+            bibleError = e.message ?: "Error desconocido"
+        }
     }
 
     private fun dp(value: Int): Int =
@@ -136,7 +156,7 @@ class MainActivity : Activity() {
         })
 
         status = TextView(this).apply {
-            text = "UPASDIAMOR 1.1 - En desarrollo"
+            text = "UPASDIAMOR 1.2 - Lector bíblico"
             textSize = 14f
             setPadding(0, dp(20), 0, 0)
         }
@@ -163,24 +183,11 @@ class MainActivity : Activity() {
             textSize = 16f
         })
 
-        val versions = listOf(
-            "Reina-Valera 1909",
-            "Reina-Valera 1960"
-        )
-
-        val versionSpinner = Spinner(this)
-
-        versionSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            versions
-        )
-
-        val savedVersion = preferences.getInt("version", 0)
-            .coerceIn(0, 1)
-
-        versionSpinner.setSelection(savedVersion)
-        layout.addView(versionSpinner)
+        layout.addView(TextView(this).apply {
+            text = "Reina-Valera 1909"
+            textSize = 18f
+            setPadding(0, dp(8), 0, dp(12))
+        })
 
         layout.addView(TextView(this).apply {
             text = "Libro bíblico"
@@ -230,47 +237,88 @@ class MainActivity : Activity() {
         updateChapters(savedBook, savedChapter)
 
         val reading = TextView(this).apply {
-            text = "Selecciona un libro y capítulo para comenzar tu estudio."
-            textSize = 17f
-            setPadding(dp(12), dp(18), dp(12), dp(18))
+            textSize = 19f
+            setTextColor(0xFF222222.toInt())
+            setPadding(dp(14), dp(18), dp(14), dp(18))
             setBackgroundColor(0xFFFFFFFF.toInt())
         }
 
-        val scroll = ScrollView(this)
-        scroll.addView(reading)
+        val readingScroll = ScrollView(this)
+        readingScroll.addView(reading)
 
         layout.addView(
-            scroll,
+            readingScroll,
             LinearLayout.LayoutParams(-1, 0, 1f)
         )
+
+        fun displayChapter(bookPosition: Int, chapter: Int) {
+
+            val bookName = books[bookPosition].first
+
+            val bookObject = bible?.optJSONObject(bookName)
+
+            val chapterObject = bookObject?.optJSONObject(
+                chapter.toString()
+            )
+
+            if (chapterObject == null) {
+                reading.text = """
+                    No se pudo encontrar este capítulo.
+
+                    Libro: $bookName
+                    Capítulo: $chapter
+
+                    Comprueba que el archivo bíblico contiene este pasaje.
+                """.trimIndent()
+                return
+            }
+
+            val verses = chapterObject.keys().asSequence()
+                .toList()
+                .sortedBy { it.toIntOrNull() ?: Int.MAX_VALUE }
+
+            val text = StringBuilder()
+
+            text.append("REINA-VALERA 1909\n\n")
+            text.append("$bookName $chapter\n\n")
+
+            for (verse in verses) {
+                val verseText = chapterObject.optString(verse)
+
+                text.append(verse)
+                text.append("  ")
+                text.append(verseText)
+                text.append("\n\n")
+            }
+
+            reading.text = text.toString()
+
+            readingScroll.post {
+                readingScroll.scrollTo(0, 0)
+            }
+        }
 
         fun saveReading() {
 
             val book = bookSpinner.selectedItemPosition
             val chapter = chapterSpinner.selectedItemPosition + 1
-            val version = versionSpinner.selectedItemPosition
 
-            if (book < 0 || chapter < 1 || version < 0) return
+            if (book < 0 || chapter < 1) return
 
             preferences.edit()
                 .putInt("book", book)
                 .putInt("chapter", chapter)
-                .putInt("version", version)
+                .putInt("version", 0)
                 .putBoolean("has_read", true)
                 .apply()
 
-            reading.text = """
-                ${versions[version]}
-
-                ${books[book].first} $chapter
-
-                Tu progreso de lectura se ha guardado automáticamente.
-
-                En la siguiente etapa incorporaremos el texto bíblico completo.
-            """.trimIndent()
+            displayChapter(book, chapter)
         }
 
-        // Evita reiniciar el capítulo al abrir la Biblia.
+        // Mostrar primero la última lectura guardada.
+        displayChapter(savedBook, savedChapter)
+
+        // Evitar que la selección inicial reinicie el capítulo.
         var lastBookPosition = savedBook
 
         bookSpinner.onItemSelectedListener =
@@ -313,22 +361,16 @@ class MainActivity : Activity() {
                 }
             }
 
-        versionSpinner.onItemSelectedListener =
-            object : AdapterView.OnItemSelectedListener {
+        if (bible == null) {
+            reading.text = """
+                No se pudo cargar la Biblia.
 
-                override fun onNothingSelected(
-                    parent: AdapterView<*>?
-                ) {}
+                Error:
+                ${bibleError ?: "Desconocido"}
 
-                override fun onItemSelected(
-                    parent: AdapterView<*>?,
-                    view: View?,
-                    position: Int,
-                    id: Long
-                ) {
-                    saveReading()
-                }
-            }
+                Comprueba que biblia_rv1909.json esté dentro de assets.
+            """.trimIndent()
+        }
 
         layout.addView(makeButton("Volver al inicio") {
             showHome()
