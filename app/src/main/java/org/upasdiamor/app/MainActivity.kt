@@ -674,17 +674,19 @@ layout.addView(makeButton("📝 Mis notas personales") {
                             .apply()
 
                         displayChapter(bookPosition, chapter)
+                                      }
+
+                    verseView.setOnLongClickListener {
+                        val verseNumber = verse.toIntOrNull()
+
+                        if (verseNumber != null) {
+                            editNote(bookPosition, chapter, verseNumber)
+                        }
+
+                        true
                     }
                 }
-setOnLongClickListener {
-    val verseNumber = verse.toIntOrNull()
 
-    if (verseNumber != null) {
-        editNote(bookPosition, chapter, verseNumber)
-    }
-
-    true
-}
                 reading.addView(verseView)
 
                 val target = pendingVerse
