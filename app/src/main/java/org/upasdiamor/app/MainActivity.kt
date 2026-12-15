@@ -55,6 +55,79 @@ class MainActivity : Activity() {
     private fun favorites(): MutableSet<String> =
         preferences.getStringSet("favorites", emptySet())
             ?.toMutableSet() ?: mutableSetOf()
+            private fun notes(): JSONObject {
+    return try {
+        JSONObject(
+            preferences.getString("personal_notes", "{}") ?: "{}"
+        )
+    } catch (e: Exception) {
+        JSONObject()
+    }
+}
+
+private fun saveNote(key: String, text: String) {
+    val savedNotes = notes()
+
+    if (text.isBlank()) {
+        savedNotes.remove(key)
+    } else {
+        savedNotes.put(key, text.trim())
+    }
+
+    preferences.edit()
+        .putString("personal_notes", savedNotes.toString())
+        .apply()
+}
+
+private fun editNote(
+    book: Int,
+    chapter: Int,
+    verse: Int
+) {
+    val key = "$book|$chapter|$verse"
+    val currentNote = notes().optString(key, "")
+
+    val input = EditText(this).apply {
+        setText(currentNote)
+        hint = "Escribe tu reflexión sobre este versículo..."
+        textSize = 17f
+        minLines = 4
+        gravity = android.view.Gravity.TOP
+    }
+
+    val dialog = android.app.AlertDialog.Builder(this)
+        .setTitle("📝 Nota personal")
+        .setMessage(
+            "${books[book].first} $chapter:$verse"
+        )
+        .setView(input)
+        .setPositiveButton("Guardar") { _, _ ->
+            saveNote(key, input.text.toString())
+            Toast.makeText(
+                this,
+                "Nota guardada correctamente",
+                Toast.LENGTH_SHORT
+            ).show()
+
+            showBible()
+        }
+        .setNegativeButton("Cancelar", null)
+
+    if (currentNote.isNotEmpty()) {
+        dialog.setNeutralButton("Eliminar nota") { _, _ ->
+            saveNote(key, "")
+            Toast.makeText(
+                this,
+                "Nota eliminada",
+                Toast.LENGTH_SHORT
+            ).show()
+
+            showBible()
+        }
+    }
+
+    dialog.show()
+}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,7 +211,9 @@ class MainActivity : Activity() {
         layout.addView(
             makeText("Tu biblioteca espiritual digital", 16f)
         )
-
+layout.addView(makeButton("📝 Mis notas personales") {
+    showNotes()
+})
         val savedBook = preferences.getInt("book", 0)
             .coerceIn(0, books.size - 1)
 
@@ -193,7 +268,7 @@ class MainActivity : Activity() {
             startActivityForResult(intent, 100)
         })
 
-        status = makeText("UPASDIAMOR 1.4 - En desarrollo", 14f)
+        status = makeText("UPASDIAMOR 1.6 - En desarrollo", 14f)
         layout.addView(status)
 
         setContentView(ScrollView(this).apply {
@@ -601,7 +676,15 @@ class MainActivity : Activity() {
                         displayChapter(bookPosition, chapter)
                     }
                 }
+setOnLongClickListener {
+    val verseNumber = verse.toIntOrNull()
 
+    if (verseNumber != null) {
+        editNote(bookPosition, chapter, verseNumber)
+    }
+
+    true
+}
                 reading.addView(verseView)
 
                 val target = pendingVerse
@@ -759,7 +842,84 @@ class MainActivity : Activity() {
             addView(layout)
         })
     }
+private fun showNotes() {
 
+    val layout = makeLayout()
+
+    layout.addView(
+        makeText("📝 MIS NOTAS PERSONALES", 23f)
+    )
+
+    layout.addView(
+        makeText(
+            "Tus reflexiones y apuntes bíblicos guardados.",
+            16f
+        )
+    )
+
+    val savedNotes = notes()
+    val keys = savedNotes.keys().asSequence().toList().sorted()
+
+    if (keys.isEmpty()) {
+
+        layout.addView(
+            makeText(
+                "Todavía no tienes notas.\n\n" +
+                "Abre la Biblia y mantén presionado un versículo " +
+                "para escribir tu primera reflexión.",
+                17f
+            )
+        )
+
+    } else {
+
+        for (key in keys) {
+
+            val parts = key.split("|")
+
+            if (parts.size != 3) continue
+
+            val book = parts[0].toIntOrNull() ?: continue
+            val chapter = parts[1].toIntOrNull() ?: continue
+            val verse = parts[2].toIntOrNull() ?: continue
+
+            if (book !in books.indices) continue
+
+            val noteText = savedNotes.optString(key)
+
+            val button = makeButton(
+                "📖 ${books[book].first} $chapter:$verse\n\n" +
+                noteText
+            ) {
+                preferences.edit()
+                    .putInt("book", book)
+                    .putInt("chapter", chapter)
+                    .putBoolean("has_read", true)
+                    .apply()
+
+                pendingVerse = verse
+                showBible()
+            }
+
+            button.setOnLongClickListener {
+                editNote(book, chapter, verse)
+                true
+            }
+
+            layout.addView(button)
+        }
+    }
+
+    layout.addView(makeButton("Volver al inicio") {
+        showHome()
+    })
+
+    setContentView(
+        ScrollView(this).apply {
+            addView(layout)
+        }
+    )
+}
     private fun comingSoon() {
         Toast.makeText(
             this,
