@@ -90,20 +90,22 @@ class MainActivity : Activity() {
         })
 
         val savedBook = preferences.getInt("book", 0)
-        val savedChapter = preferences.getInt("chapter", 1)
-        val savedVersion = preferences.getInt("version", 0)
+            .coerceIn(0, books.size - 1)
 
-        val lastReading = TextView(this).apply {
-            text = if (preferences.getBoolean("has_read", false)) {
+        val savedChapter = preferences.getInt("chapter", 1)
+            .coerceIn(1, books[savedBook].second)
+
+        val hasRead = preferences.getBoolean("has_read", false)
+
+        layout.addView(TextView(this).apply {
+            text = if (hasRead) {
                 "Última lectura: ${books[savedBook].first} $savedChapter"
             } else {
                 "Todavía no tienes una lectura guardada."
             }
             textSize = 16f
             setPadding(0, dp(8), 0, dp(8))
-        }
-
-        layout.addView(lastReading)
+        })
 
         layout.addView(makeButton("📖  Continuar leyendo") {
             showBible()
@@ -167,6 +169,7 @@ class MainActivity : Activity() {
         )
 
         val versionSpinner = Spinner(this)
+
         versionSpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
@@ -174,7 +177,9 @@ class MainActivity : Activity() {
         )
 
         val savedVersion = preferences.getInt("version", 0)
-        versionSpinner.setSelection(savedVersion.coerceIn(0, 1))
+            .coerceIn(0, 1)
+
+        versionSpinner.setSelection(savedVersion)
         layout.addView(versionSpinner)
 
         layout.addView(TextView(this).apply {
@@ -183,6 +188,7 @@ class MainActivity : Activity() {
         })
 
         val bookSpinner = Spinner(this)
+
         bookSpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
@@ -203,7 +209,11 @@ class MainActivity : Activity() {
         val chapterSpinner = Spinner(this)
         layout.addView(chapterSpinner)
 
+        val savedChapter = preferences.getInt("chapter", 1)
+            .coerceIn(1, books[savedBook].second)
+
         fun updateChapters(bookPosition: Int, chapter: Int) {
+
             val total = books[bookPosition].second
 
             chapterSpinner.adapter = ArrayAdapter(
@@ -217,21 +227,10 @@ class MainActivity : Activity() {
             )
         }
 
-        val savedChapter = preferences.getInt("chapter", 1)
-
         updateChapters(savedBook, savedChapter)
 
         val reading = TextView(this).apply {
-            text = """
-                Tu lector bíblico está preparado.
-
-                Selecciona la versión, el libro y el capítulo que deseas estudiar.
-
-                Tu última ubicación de lectura se guardará automáticamente.
-
-                En la siguiente etapa incorporaremos el texto bíblico completo para lectura sin conexión.
-            """.trimIndent()
-
+            text = "Selecciona un libro y capítulo para comenzar tu estudio."
             textSize = 17f
             setPadding(dp(12), dp(18), dp(12), dp(18))
             setBackgroundColor(0xFFFFFFFF.toInt())
@@ -240,14 +239,18 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this)
         scroll.addView(reading)
 
-        layout.addView(scroll, LinearLayout.LayoutParams(
-            -1, 0, 1f
-        ))
+        layout.addView(
+            scroll,
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        )
 
         fun saveReading() {
+
             val book = bookSpinner.selectedItemPosition
             val chapter = chapterSpinner.selectedItemPosition + 1
             val version = versionSpinner.selectedItemPosition
+
+            if (book < 0 || chapter < 1 || version < 0) return
 
             preferences.edit()
                 .putInt("book", book)
@@ -267,6 +270,9 @@ class MainActivity : Activity() {
             """.trimIndent()
         }
 
+        // Evita reiniciar el capítulo al abrir la Biblia.
+        var lastBookPosition = savedBook
+
         bookSpinner.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
 
@@ -280,7 +286,12 @@ class MainActivity : Activity() {
                     position: Int,
                     id: Long
                 ) {
-                    updateChapters(position, 1)
+
+                    if (position != lastBookPosition) {
+                        lastBookPosition = position
+                        updateChapters(position, 1)
+                    }
+
                     saveReading()
                 }
             }
