@@ -337,12 +337,11 @@ class MainActivity : Activity() {
             } else {
 
                 val searchText = normalize(query)
-                var count = 0
-                val maximumResults = 100
+             var count = 0
 
                 for (bookPosition in books.indices) {
 
-                    if (count >= maximumResults) break
+                   
 
                     val bookName = books[bookPosition].first
                     val bookObject = bible?.optJSONObject(bookName)
@@ -350,7 +349,7 @@ class MainActivity : Activity() {
 
                     for (chapter in 1..books[bookPosition].second) {
 
-                        if (count >= maximumResults) break
+                        
 
                         val chapterObject = bookObject
                             .optJSONObject(chapter.toString())
@@ -364,7 +363,7 @@ class MainActivity : Activity() {
 
                         for (verse in verses) {
 
-                            if (count >= maximumResults) break
+                            
 
                             val text = chapterObject.optString(verse)
                             val normalizedVerse = normalize(text)
@@ -392,19 +391,16 @@ class MainActivity : Activity() {
                 }
 
                 if (count == 0) {
-                    results.addView(makeText(
-                        "No se encontraron resultados.",
-                        17f
-                    ))
-                } else {
-                    results.addView(makeText(
-                        "Resultados encontrados: $count" +
-                        if (count == maximumResults)
-                            "\nSe muestran los primeros 100 resultados."
-                        else "",
-                        16f
-                    ))
-                }
+    results.addView(makeText(
+        "No se encontraron resultados.",
+        17f
+    ))
+} else {
+    results.addView(makeText(
+        "Total de resultados encontrados: $count",
+        16f
+    ))
+}
             }
         })
 
