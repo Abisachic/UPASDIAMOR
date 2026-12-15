@@ -668,15 +668,14 @@ layout.addView(makeButton("📝 Mis notas personales") {
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
-
                         preferences.edit()
                             .putStringSet("favorites", current)
                             .apply()
 
                         displayChapter(bookPosition, chapter)
-                                      }
+                    }
 
-                    verseView.setOnLongClickListener {
+                    setOnLongClickListener {
                         val verseNumber = verse.toIntOrNull()
 
                         if (verseNumber != null) {
